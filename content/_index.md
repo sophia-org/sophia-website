@@ -74,9 +74,19 @@ A namespace is everything a connection can reach. When a client connects, it pro
 
 That makes shared and confined sessions two different recipes rather than two different code paths. A trusted terminal and a confined browser get different trees. The browser can't name or read the terminal's windows, and any lookup that crosses namespaces fails.
 
-Portals are the only way across. When a clipboard selection, a drag or a screenshot has to move between namespaces, the portal service decides whether to allow it but doesn't do the work itself. The receiving side does. A 9P client gets one object bound into its tree for as long as the grant lasts; revoke the grant, and the open file starts answering `ESTALE`. An X client gets the same thing in X terms, such as a selection or a drag. File descriptors never travel over 9P; they use a separate channel.
+## How a paste gets through
 
-Screen capture is the first portal. A client asks for one output and reads back a frame record and the screenshot bytes over 9P, and the lock screen refuses the request. Capture works on both of my displays, and locking the screen or changing a display cuts off old grants as it should. Mirrored capture also works: after the first image, 31 more captures were measured in a session observed for over five minutes. That is not yet a claim of long-term stability.
+I can copy text in a confined browser and paste it into a terminal in another namespace. Both programs still speak X11. Sophia's X server asks the portal service over 9P whether the terminal may receive this paste. In the installed test, both the clipboard and PRIMARY worked. The portal refused a clipboard transfer in the other direction.
+
+```text
+Browser   →   X authority   →   Portal checks policy
+                                  │
+Terminal  ←   X authority   ←─────┘
+```
+
+The [portal design](@/docs/architecture.md#target-portal-architecture) gives native clients a route through the C and Rust libraries. The same permission checks apply whether 9P runs over a socket or a pair of local shared-memory queues. Portal connections use sockets today. The queues are under test.
+
+Screen capture uses the same grant system. A client asks for one output and reads its screenshot over 9P. Locking the screen or changing the display cuts off old grants. In a five-minute test with mirrored displays, all 32 captures succeeded.
 
 ---
 
@@ -94,12 +104,12 @@ Sophia doesn't take everything from Plan 9. It has no draw protocol, because Eng
 
 ## What you get
 
-A confined client can't inspect another client it can't name. The clipboard, drag-and-drop and capture move between namespaces only through grants, and a grant can be revoked while it's in use. If a shell or the window manager crashes, Engine keeps the last frame on screen while the supervisor restarts it.
+A confined browser can send the terminal a paste without gaining access to its windows or keystrokes. If a shell or the window manager crashes, Engine keeps the last frame on screen while the supervisor restarts it.
 
 Every request meets the same checks, whether it arrives over X11 or 9P. Identity is fixed when the client connects, and its tree limits what it can reach. The interface is small enough that a shell script can drive the desktop by reading the discovery file and writing lines to `ctl` files.
 
 ## Status
 
-The X authority and Engine run my desktop every day. The window-manager, shell, output, lock, factotum, inspection and portal roles all run on the 9P core, though the portals still need testing on real hardware. Administration and the metadata broker joined them in November, when their old role-specific protocols were retired. Authenticated connections and per-client namespaces landed on October 12 for programs the session launches. The shared contract between the frontends and Engine is still open, and so is the native application frontend. I count a piece as done when it lands and passes its tests, not before.
+The X authority and Engine run my desktop every day. The desktop roles share the 9P core, including administration, the metadata broker and portals. Clipboard, PRIMARY and screen capture have passed installed tests. Drag-and-drop, file and URI handoff, trusted prompts and notifications are still in development. The general 9P application frontend and the shared contract between frontends and Engine are still planned.
 
 ---

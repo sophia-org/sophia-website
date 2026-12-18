@@ -24,7 +24,7 @@ You can ship several components together as a desktop bundle. They'll share styl
 | Window manager | Window-manager role files: snapshots in, proposals out | Works today |
 | Shell or panel | Shell role files, as UI elements or as your own pixels | Works today |
 | Tool, status reader, agent | Inspection, output and administration files | Mostly; administration hasn't moved yet |
-| Portal feature | Portal files: request, grant, bind, revoke | Works today; mirrored capture still in testing |
+| Portal client | 9P files for granted objects and screen capture | Clipboard and capture verified on an installed desktop |
 | Ordinary application | X11 through the X authority | Works today |
 | Native 9P application | The application frontend | Not yet; the contract comes first |
 | New protocol frontend | A translator that is a client of the application frontend | Open to anyone once the application frontend lands |
@@ -55,9 +55,11 @@ Permissions come from the person running the desktop, never from your config fil
 
 ## Move data through portals
 
-Clipboard, drag-and-drop, file handoff and capture all cross from one namespace to another, so they go through portals. The portal service decides whether to allow a transfer and does nothing else. Your frontend, on the receiving end, does the work. A 9P client gets one object bound into its tree for as long as the grant lasts, and if the grant is revoked, the open file answers `ESTALE`. For an X client, the X authority translates the grant into X terms. A grant opens one object, not a whole namespace.
+For X11 clipboard transfers, use ordinary X selections. Sophia's X authority handles the private 9P request when a paste crosses namespaces. Check for a failed selection and keep the previous value if the transfer fails.
 
-Capture is the first portal. It works on physical displays today, and lock and display changes revoke old grants. Mirrored displays are still being tested, so check the role's capabilities before you count on capture there.
+For screen capture, use the [portal client files](https://github.com/sophia-org/sophia/blob/master/docs/portal-client-files.md) for your role. Request one output and read the granted frame. If a read returns `ESTALE`, discard any partial image. Locking the session or changing the output revokes the old grant.
+
+The [target architecture](@/docs/architecture.md#target-portal-architecture) also covers local rings. Today's portal clients can keep using sockets. Check the role's advertised capabilities before relying on any operation. Cross-namespace drag-and-drop, file and URI handoff, trusted prompts and notifications are still in development.
 
 ## Testing
 

@@ -78,17 +78,42 @@ Sophia divides the desktop by who may do what. The window-manager, shell, output
 
 **The X authority** is Sophia's X server. It accepts X11 connections, scopes every lookup to the client's namespace, checks each request, and passes whatever survives to Engine as transactions. It's new Rust code, written from scratch. X11 is a full frontend here, not a compatibility layer.
 
-**The 9P core** is one server implementation shared by every other public role. Each role is still its own export, with its own endpoint, file tree, grammar and owner. What they share is the core, the identity model and one rule: file descriptors never travel in the 9P stream. A small command is a line written to `ctl`, and state comes back as a line from `status`. The window manager and shells use compact binary records for their frame-rate traffic. Every connection starts on an ordinary 9P socket, which also carries setup and liveness, and clients that speak only the socket remain fully supported. An eligible native client on the same machine can also negotiate a private pair of shared-memory queues, modeled on Redox's rings. The Linux panel uses the first version. The general queues are on trial, and their rollout waits until they qualify. Permission to use the queues grants no access to images. A client finds the roles it may use in a discovery file in its socket directory.
+**The 9P core** serves a separate file tree for each role. Each role has its own endpoint, records and permissions. Clients find their endpoints in a discovery file. Every connection starts on a socket. On eligible Linux inspection connections the SDKs automatically negotiate a private pair of [shared-memory queues modeled on Redox's rings](@/blog/borrowing-redox-rings.md). Clients can keep using the socket alone. The panel uses its own earlier version of the queues.
 
 **The window manager** decides layout and focus. It gets anonymous nodes and returns proposals. It never sees window titles, process IDs, clipboard contents or pixels.
 
 **Shells** draw panels, switchers and launchers, with the operator's permission. A shell can choose from UI elements Engine already knows how to draw, or it can submit its own pixels for a surface it has been given. Drawing a panel doesn't give a shell the right to capture the screen.
 
-**Portals** are the only way between namespaces. The portal service looks at a few fixed facts about a request, decides, and does nothing else. The receiving frontend carries out the decision: a bind for a 9P client, a translation for an X client. Screen capture is the first portal. It hands over one output as a frame record and screenshot bytes over 9P, and it's refused while the screen is locked. Capture works on physical displays; mirrored displays are still being tested. GPU file descriptors travel on a side channel, never in the 9P stream.
+**Portals** authorize one transfer at a time. The portal service checks policy, issues a grant, takes custody of the bytes and records the outcome. Each frontend handles its own delivery. The window manager sees none of the data.
 
 **Factotum and admission** pin down identity. The first authenticated attach on a connection sets who the client is and which namespace it gets. Any later attach has to match it and stay within the same grants, so a different identity needs a different connection. Proving who you are doesn't prove how you were launched, and it never adds to your grants.
 
 **The session** builds each client's view. It turns an identity and its grants into the socket directory and file trees that client sees. Shared and confined profiles are different recipes, not different code. Observer, operator and driver are separate sets of grants, and none includes another. The tree limits what a client can reach inside Sophia; a containment driver, different on each platform, limits what it can reach on the host.
+
+## Target portal architecture
+
+```text
+X11 applications                   Native applications
+        │                                  │
+   X authority                       C or Rust SDK
+        │                                  │
+        └───────────────┬──────────────────┘
+                        │
+              9P2000.L role files
+        over local rings or a socket
+                        │
+                  sophia-portal
+            admission · policy · grants
+           custody · revocation · audit
+                        │
+        ┌───────────────┼──────────────────┐
+        │               │                  │
+   X authority     9P recipient     Trusted providers
+```
+
+An X application still sends X requests. The X authority translates them into requests on a private 9P connection. Native clients use the files for their own roles. A screenshot grant, for example, lets a client read a frame from one output. If the grant is revoked, even a file the client already opened goes stale. GPU file descriptors travel on a separate channel.
+
+**What works today.** Clipboard, PRIMARY and capture have passed installed tests. The portal uses 9P over sockets. Local rings are under test for the portal requester and recipient. The broader native application frontend, cross-namespace drag-and-drop, file and URI handoff, trusted prompts and notifications are [planned work](https://github.com/sophia-org/sophia/blob/master/docs/notes/plans/queue-16-portals-and-confined-applications.md#t046).
 
 ## Wayland
 
