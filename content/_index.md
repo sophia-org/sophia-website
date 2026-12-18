@@ -44,7 +44,7 @@ Engine sits at the bottom. It owns the input devices, the scene graph, rendering
 
 Above Engine are the frontends. The X authority is Sophia's X server, which I wrote from scratch in Rust. It accepts X11 connections, keeps each client's resources inside its namespace, checks every request, and turns whatever passes into transactions for Engine. A native 9P frontend will do the same job for applications written for Sophia. Both will reach Engine through one shared contract. That contract isn't written yet.
 
-The desktop roles sit beside them on the 9P core: window manager, shells, output, screen lock, factotum (which holds keys and proves identity), read-only inspection, and portals. Each role is a small file tree. You send a command by writing a line to its `ctl` file, and you read its state as a line from its `status` file. The window manager and shells run at frame rate, so their traffic stays in compact binary records. Two services, administration and the metadata broker, still use the old socket protocol and will move over last.
+The desktop roles sit beside them on the 9P core: window manager, shells, output, screen lock, factotum (which holds keys and proves identity), read-only inspection, and portals. Each role is a small file tree. You send a command by writing a line to its `ctl` file, and you read its state as a line from its `status` file. The window manager and shells run at frame rate, so their traffic stays in compact binary records. Administration and the metadata broker moved over last, in November, and their old role-specific protocols are retired.
 
 Here's what happens when a window changes. The application draws, and its frontend translates and checks the request. The window manager sees an anonymous node and proposes where it should go. Engine checks the proposal, commits the new geometry and pixels together, and flips the page, so you never see a frame where one has arrived without the other.
 
@@ -76,7 +76,7 @@ That makes shared and confined sessions two different recipes rather than two di
 
 Portals are the only way across. When a clipboard selection, a drag or a screenshot has to move between namespaces, the portal service decides whether to allow it but doesn't do the work itself. The receiving side does. A 9P client gets one object bound into its tree for as long as the grant lasts; revoke the grant, and the open file starts answering `ESTALE`. An X client gets the same thing in X terms, such as a selection or a drag. File descriptors never travel over 9P; they use a separate channel.
 
-Screen capture is the first portal. A client asks for one output and reads back a frame record and the screenshot bytes over 9P, and the lock screen refuses the request. Capture works on both of my displays, and locking the screen or changing a display cuts off old grants as it should. Capturing mirrored displays still needs testing.
+Screen capture is the first portal. A client asks for one output and reads back a frame record and the screenshot bytes over 9P, and the lock screen refuses the request. Capture works on both of my displays, and locking the screen or changing a display cuts off old grants as it should. Mirrored capture also works: after the first image, 31 more captures were measured in a session observed for over five minutes. That is not yet a claim of long-term stability.
 
 ---
 
@@ -100,6 +100,6 @@ Every request meets the same checks, whether it arrives over X11 or 9P. Identity
 
 ## Status
 
-The X authority and Engine run my desktop every day. The window-manager, shell, output, lock, factotum, inspection and portal roles all run on the 9P core, though the portals still need testing on real hardware. Administration and the metadata broker still use the old socket protocol. Authenticated connections and per-client namespaces landed on October 12 for programs the session launches. The shared contract between the frontends and Engine is still open, and so is the native application frontend. I count a piece as done when it lands and passes its tests, not before.
+The X authority and Engine run my desktop every day. The window-manager, shell, output, lock, factotum, inspection and portal roles all run on the 9P core, though the portals still need testing on real hardware. Administration and the metadata broker joined them in November, when their old role-specific protocols were retired. Authenticated connections and per-client namespaces landed on October 12 for programs the session launches. The shared contract between the frontends and Engine is still open, and so is the native application frontend. I count a piece as done when it lands and passes its tests, not before.
 
 ---

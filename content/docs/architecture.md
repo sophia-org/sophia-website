@@ -5,7 +5,7 @@ weight = 1
 version = "0.1.0"
 +++
 
-Sophia divides the desktop by who may do what. The window-manager, shell, output, lock, factotum, inspection and portal roles already run on the 9P core. Administration and the metadata broker still use the old socket protocol. Two pieces are still to come: the shared contract between the frontends and Engine, and the native application frontend.
+Sophia divides the desktop by who may do what. The window-manager, shell, output, lock, factotum, inspection and portal roles already run on the 9P core. Administration and the metadata broker moved over in November, and their old role-specific protocols are retired. Two pieces are still to come: the shared contract between the frontends and Engine, and the native application frontend.
 
 ```text
 ================================================================================
@@ -41,9 +41,9 @@ Sophia divides the desktop by who may do what. The window-manager, shell, output
  │ First-class frontend.        │   │ One export per role:                    │
  │ Native Rust, built from      │   │  window manager · shells · output       │
  │ scratch. X11 resources,      │   │  screen lock · factotum · inspection    │
- │ selections, grabs and        │   │  administration* · broker* · portal*    │
+ │ selections, grabs and        │   │  administration · broker · portals      │
  │ protocol checks, keyed by    │   │  application authority*                 │
- │ namespace.                   │   │  (* migrating or still to land)         │
+ │ namespace.                   │   │  (* still to land)                      │
  └──────────────┬───────────────┘   └──────────────────┬──────────────────────┘
                 │                                      │
        classic X11 socket                 attach: identity proved through
@@ -78,7 +78,7 @@ Sophia divides the desktop by who may do what. The window-manager, shell, output
 
 **The X authority** is Sophia's X server. It accepts X11 connections, scopes every lookup to the client's namespace, checks each request, and passes whatever survives to Engine as transactions. It's new Rust code, written from scratch. X11 is a full frontend here, not a compatibility layer.
 
-**The 9P core** is one server implementation shared by every other public role. Each role is still its own export, with its own endpoint, file tree, grammar and owner. What they share is the core, the identity model and one rule: file descriptors never travel in the 9P stream. A small command is a line written to `ctl`, and state comes back as a line from `status`. The window manager and shells use compact binary records for their frame-rate traffic. A client finds the roles it may use in a discovery file in its socket directory.
+**The 9P core** is one server implementation shared by every other public role. Each role is still its own export, with its own endpoint, file tree, grammar and owner. What they share is the core, the identity model and one rule: file descriptors never travel in the 9P stream. A small command is a line written to `ctl`, and state comes back as a line from `status`. The window manager and shells use compact binary records for their frame-rate traffic. Every connection starts on an ordinary 9P socket, which also carries setup and liveness, and clients that speak only the socket remain fully supported. An eligible native client on the same machine can also negotiate a private pair of shared-memory queues, modeled on Redox's rings. The Linux panel uses the first version. The general queues are on trial, and their rollout waits until they qualify. Permission to use the queues grants no access to images. A client finds the roles it may use in a discovery file in its socket directory.
 
 **The window manager** decides layout and focus. It gets anonymous nodes and returns proposals. It never sees window titles, process IDs, clipboard contents or pixels.
 
