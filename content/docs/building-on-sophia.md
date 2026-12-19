@@ -1,5 +1,6 @@
 +++
 title = "Building on Sophia"
+description = "How to write a window manager, panel, launcher or whole desktop for Sophia through the role files its 9P core serves."
 weight = 2
 [extra]
 version = "0.1.0"
@@ -8,6 +9,15 @@ version = "0.1.0"
 You can build a window manager, a panel, a launcher or a whole desktop on Sophia. Engine takes care of input, compositing and the display. Your component talks to Sophia through the role files the 9P core gives it. Ordinary applications use X11 for now.
 
 Sophia is experimental, and native applications can't use it yet, because the shared contract and the application frontend aren't finished. Build against the window-manager, shell, inspection and portal roles that work today, and check each role's version and capabilities before you rely on a feature.
+
+## Use an SDK
+
+Two SDKs implement the client side of every role, so you don't have to write 9P records by hand:
+
+- the [C SDK](https://github.com/sophia-org/sophia-desktop-sdk-c), native C99 libraries that need no Sophia checkout and that Nim and other languages can call;
+- the [Rust SDK](https://github.com/sophia-org/sophia-desktop-sdk-rs).
+
+Both are checked against the same specifications, listed on the [Protocols](@/docs/protocols.md) page. You can also speak 9P directly.
 
 ## Start from your namespace
 

@@ -1,6 +1,9 @@
 +++
 title = "Introducing Sophia"
+description = "Why Sophia exists: a desktop whose parts run separately and hold only what they need, unlike X11's shared trust or a single all-powerful compositor."
 date = 2026-09-18
+[taxonomies]
+tags = ["architecture", "security", "x11"]
 [extra]
 author = "niltempus"
 +++

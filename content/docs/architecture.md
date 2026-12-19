@@ -1,5 +1,6 @@
 +++
 title = "Architecture Map"
+description = "How Sophia divides the desktop into roles: Engine, the X authority, session owners and the 9P2000.L exports for window managers, shells, output, lock and portals."
 weight = 1
 [extra]
 version = "0.1.0"

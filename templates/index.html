@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 
 {% block content %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Sophia","description":{{ config.description | json_encode() | safe }},"url":"https://sophia.gg/","codeRepository":"https://github.com/sophia-org/sophia","programmingLanguage":["Rust","C","Nim"],"license":"https://spdx.org/licenses/BSD-3-Clause.html","author":{"@type":"Person","name":"niltempus"}}
+</script>
 <section>
   {{ section.content | safe }}
 
@@ -21,6 +24,13 @@
   <ul>
     <li><a href="/docs/architecture/">Architecture Map</a> — how the pieces fit and who is allowed to do what.</li>
     <li><a href="/docs/building-on-sophia/">Building on Sophia</a> — how to write a window manager, a shell or a portal client.</li>
+    <li><a href="/docs/protocols/">Protocols</a> — every role contract, with links to its specification.</li>
+  </ul>
+
+  <h2>SDKs</h2>
+  <ul>
+    <li><a href="https://github.com/sophia-org/sophia-desktop-sdk-c">C SDK</a> — native C99 libraries for every role, callable from Nim and other languages.</li>
+    <li><a href="https://github.com/sophia-org/sophia-desktop-sdk-rs">Rust SDK</a> — the same roles for Rust.</li>
   </ul>
 </section>
 {% endblock content %}

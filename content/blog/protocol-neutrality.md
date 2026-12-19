@@ -1,6 +1,9 @@
 +++
 title = "Engine speaks no client protocol"
+description = "Why Sophia's Engine speaks no client protocol, so X11 and future frontends can change without touching the program that keeps the screen alive."
 date = 2026-09-19
+[taxonomies]
+tags = ["architecture", "x11"]
 [extra]
 author = "niltempus"
 +++

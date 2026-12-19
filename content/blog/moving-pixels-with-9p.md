@@ -1,6 +1,9 @@
 +++
 title = "Moving Pixels with 9P2000.L"
+description = "The original sealed-file design for moving pixels over 9P2000.L, since replaced by Moving Pixels, Take Two."
 date = 2026-10-18
+[taxonomies]
+tags = ["rendering", "9p"]
 [extra]
 author = "niltempus"
 +++

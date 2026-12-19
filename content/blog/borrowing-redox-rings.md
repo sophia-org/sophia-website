@@ -1,6 +1,9 @@
 +++
 title = "Borrowing Redox's Rings"
+description = "Why qualifying Sophia clients will switch from a socket to two shared-memory message rings, an idea borrowed from Redox."
 date = 2026-12-18
+[taxonomies]
+tags = ["9p", "transport", "performance"]
 [extra]
 author = "niltempus"
 +++

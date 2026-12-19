@@ -1,6 +1,9 @@
 +++
 title = "The 9P Core"
+description = "How every public part of Sophia serves from one 9P2000.L core, with its own export, file tree, permissions and owner for each role."
 date = 2026-10-14
+[taxonomies]
+tags = ["9p", "architecture", "plan9"]
 [extra]
 author = "niltempus"
 +++

@@ -3,8 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {%- set m_title = config.title %}{% set m_desc = config.description %}{% set m_type = "website" %}
+  {%- if page %}{% set m_title = page.title %}{% set m_type = "article" %}{% if page.description %}{% set m_desc = page.description %}{% endif %}
+  {%- elif section %}{% set m_title = section.title %}{% if section.description %}{% set m_desc = section.description %}{% endif %}{% endif %}
   <title>{% block title %}{{ config.title }}{% endblock title %}</title>
-  <meta name="description" content="{{ config.description }}">
+  <meta name="description" content="{{ m_desc }}">
+  {%- if current_url %}
+  <link rel="canonical" href="{{ current_url }}">
+  <meta property="og:url" content="{{ current_url }}">
+  {%- endif %}
+  <meta property="og:site_name" content="{{ config.title }}">
+  <meta property="og:title" content="{{ m_title }}">
+  <meta property="og:description" content="{{ m_desc }}">
+  <meta property="og:type" content="{{ m_type }}">
+  <meta name="twitter:card" content="summary">
+  <link rel="alternate" type="application/atom+xml" title="{{ config.title }}" href="{{ get_url(path="atom.xml", trailing_slash=false) }}">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>

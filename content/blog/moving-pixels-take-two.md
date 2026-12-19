@@ -1,6 +1,9 @@
 +++
 title = "Moving Pixels, Take Two"
+description = "The current design for moving pixels from Sophia's native shells to Engine, and why it replaced sealed files."
 date = 2026-10-29
+[taxonomies]
+tags = ["rendering", "9p"]
 [extra]
 author = "niltempus"
 +++

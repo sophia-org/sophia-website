@@ -1,0 +1,34 @@
+# Sophia
+
+> Sophia is a secure desktop inspired by Plan 9. It aims to be cross-platform and runs on Linux first. Engine owns input and the display. A native X11 server written in Rust serves ordinary applications. Window managers, shells, the screen lock and portals are separate processes that talk to Sophia over one 9P2000.L core, each with its own file tree and permissions.
+
+Sophia is experimental and not yet a daily-driver desktop. It is not a Wayland compositor, and Engine speaks no client protocol itself. The window manager never sees window titles, process IDs or pixels. Native applications cannot use Sophia yet: the shared frontend contract and the 9P application frontend are still planned. The status section on the home page says what is built today.
+
+## Docs
+
+- [Architecture map](https://sophia.gg/docs/architecture/): the roles and who may do what
+- [Building on Sophia](https://sophia.gg/docs/building-on-sophia/): writing a window manager, shell or portal client
+- [Protocols](https://sophia.gg/docs/protocols/): every role contract, linked to its specification
+- [Status](https://sophia.gg/#status): what works today
+
+## Specifications
+
+- [9P2000.L profile](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/sophia-9p-profile.md)
+- [Window manager files](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/sophia-wm-files.md)
+- [Shell files](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/sophia-shell-files.md)
+- [Portal authority](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/portal-authority.md)
+- [Portal transfer files](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/sophia-portal-files.md)
+- [Namespace discovery](https://raw.githubusercontent.com/sophia-org/sophia/master/docs/namespace-discovery.md)
+- [Wire layouts (KDL)](https://github.com/sophia-org/sophia/tree/master/protocol)
+
+## Code
+
+- [sophia](https://github.com/sophia-org/sophia): Engine, X server, 9P core, portals and session supervision (Rust)
+- [Rust SDK](https://github.com/sophia-org/sophia-desktop-sdk-rs) and [C SDK](https://github.com/sophia-org/sophia-desktop-sdk-c): client libraries for the role protocols; each has an AGENTS.md
+- [hagia](https://github.com/sophia-org/hagia): reference tiling window manager (Nim)
+- [narthex](https://github.com/sophia-org/narthex): reference shell (Nim)
+
+## Optional
+
+- [Blog](https://sophia.gg/blog/): design notes, with an [Atom feed](https://sophia.gg/atom.xml)
+- [Documentation map](https://github.com/sophia-org/sophia/blob/master/docs/README.md): the full set of design documents

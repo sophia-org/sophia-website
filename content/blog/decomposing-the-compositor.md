@@ -1,6 +1,9 @@
 +++
 title = "What 'Compositing' means in the Sophia Engine"
+description = "What compositing actually means in Sophia's Engine, and which of a compositor's usual jobs Sophia moves into separate programs."
 date = 2026-09-20
+[taxonomies]
+tags = ["architecture", "compositor"]
 [extra]
 author = "niltempus"
 +++
