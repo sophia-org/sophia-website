@@ -47,7 +47,7 @@ Everything else uses 9P. Skydive and tools like it work from the outside. They l
 
 On Sophia, a remote person or an agent is an ordinary client of the [one 9P core](@/blog/one-9p-core.md). It connects under its own identity. The server builds a file tree for it from its grants. The client can do what the files in that tree allow. It cannot reach anything else, because nothing else is there.
 
-- **Each power is a separate grant.** Reading status, running commands, capturing the screen, using the clipboard, and sending input are five different grants. Holding one gives you none of the others. The observer that ships today can read status and capture one named display. It cannot type.
+- **Each power is a separate grant.** Reading status, running commands, capturing the screen, using the clipboard, and sending input are five different grants. Holding one gives you none of the others. For example, a program that is allowed to take a screenshot of one display can do that and nothing more. It cannot type.
 - **Input goes to one window.** A grant names one namespace. The client writes key, button, and pointer records to a file for one window, using that window's own coordinates. Suppose the focus moves, another window covers the spot, or the screen locks before the record takes effect. Sophia cancels the record. It never sends it somewhere else.
 - **Injected input is labeled.** Sophia marks it as synthetic and gives it a device of its own. The journal records which grant sent it and what happened. It does not record what was typed.
 - **Locks and passwords are off limits.** Locking shuts off injected input before anything else changes. An agent cannot unlock the screen, answer a trusted prompt, or enter a password.
