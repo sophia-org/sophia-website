@@ -8,6 +8,10 @@ compile_sass = false
 minify_html = true
 taxonomies = [{ name = "tags", feed = true }]
 
+[link_checker]
+# GitHub adds heading anchors with JavaScript, so the checker cannot see them.
+skip_anchor_prefixes = ["https://github.com/"]
+
 [extra]
 author = "Sophia Org"
 github = "https://github.com/sophia-org/sophia"
