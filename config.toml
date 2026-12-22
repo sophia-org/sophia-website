@@ -1,6 +1,6 @@
 title = "Sophia"
 base_url = "https://sophia.gg"
-description = "A secure, cross-platform desktop inspired by Plan 9, Linux first, with a native X11 server in Rust and 9P interfaces for window managers, shells and portals."
+description = "A secure, cross-platform display server inspired by Plan 9, Linux first, with a native X11 server and 9P interfaces for window managers, shells and portals."
 generate_feeds = true
 feed_filenames = ["atom.xml"]
 default_language = "en"

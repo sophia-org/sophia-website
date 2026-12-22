@@ -5,7 +5,7 @@ template = "index.html"
 
 # Sophia by niltempus
 
-Sophia is a secure desktop inspired by Plan 9, built to run on more than one operating system and starting with Linux. It has atomic display transactions, a namespace for every client, and a native X11 server written in Rust. Window managers, panels, the screen lock and the rest of the desktop all talk to Sophia over one file protocol, 9P. Each client sees only the files it has been granted, and it proves who it is when it connects.
+Sophia is a secure display server inspired by Plan 9, built to run on more than one operating system and starting with Linux. It has atomic display transactions, a namespace for every client, and a native X11 server. Window managers, panels, the screen lock and the rest of the desktop all talk to Sophia over one file protocol, 9P. Each client sees only the files it has been granted, and it proves who it is when it connects.
 
 I started Sophia because I didn't like either of the usual choices. A traditional compositor puts layout, drawing, input routing and panels in one process, so when the window manager crashes, your session and every open application go down with it. X11 avoids that trap and falls into another: any client can read any other client's windows, clipboard and keystrokes. Sophia keeps layout policy out of the compositor, and it keeps clients from reading each other's data.
 
@@ -19,9 +19,9 @@ I started Sophia because I didn't like either of the usual choices. A traditiona
         ▼                         │
   ┌───────────────┐         ┌────────────────┐
   │  X AUTHORITY  │         │  ONE 9P CORE   │
-  │ native Rust,  │         │  9P2000.L      │
-  │ built from    │         │  one export    │
-  │ scratch       │         │  per role      │
+  │  native X11   │         │  9P2000.L      │
+  │  frontend     │         │  one export    │
+  │               │         │  per role      │
   └───────┬───────┘         └───────┬────────┘
           └────────────┬────────────┘
                        ▼
@@ -42,7 +42,7 @@ I started Sophia because I didn't like either of the usual choices. A traditiona
 
 Engine sits at the bottom. It owns the input devices, the scene graph, rendering and the display, and it doesn't speak any client protocol. It accepts transactions that have already been checked, and it sends back input, results and changes to the display layout.
 
-Above Engine are the frontends. The X authority is Sophia's X server, which I wrote from scratch in Rust. It accepts X11 connections, keeps each client's resources inside its namespace, checks every request, and turns whatever passes into transactions for Engine. A native 9P frontend will do the same job for applications written for Sophia. Both will reach Engine through one shared contract. That contract isn't written yet.
+Above Engine are the frontends. The X authority is Sophia's X server. It accepts X11 connections, keeps each client's resources inside its namespace, checks every request, and turns whatever passes into transactions for Engine. A native 9P frontend will do the same job for applications written for Sophia. Both will reach Engine through one shared contract. That contract isn't written yet.
 
 The desktop roles sit beside them on the 9P core: window manager, shells, output, screen lock, factotum (which holds keys and proves identity), read-only inspection, and portals. Each role is a small file tree. You send a command by writing a line to its `ctl` file, and you read its state as a line from its `status` file. The window manager and shells run at frame rate, so their traffic stays in compact binary records. Administration and the metadata broker moved over last, in November, and their old role-specific protocols are retired.
 
@@ -92,9 +92,17 @@ Screen capture uses the same grant system. A client asks for one output and read
 
 ## X11 first, 9P native
 
-X11 isn't a compatibility layer here. It's a full frontend with its own checks, written fresh in Rust. X clients keep their socket, DRI3 and shared memory, and none of the 9P work changes anything for them.
+X11 isn't a compatibility layer here. It's a full frontend with its own checks. X clients keep their socket, DRI3 and shared memory, and none of the 9P work changes anything for them.
 
-New software takes the 9P path. Window managers, shells, services and, later, applications written for Sophia talk to the core and get their own file trees. Agents are ordinary clients on that path: they read status files, write one-line commands and ask for portal grants like anyone else. Sophia builds nothing special for them. Observer, operator and driver are three separate sets of grants, not levels, and none of them includes another.
+New software takes the 9P path. Window managers, shells, services and, later, applications written for Sophia talk to the core and get their own file trees.
+
+## Agents and remote control
+
+Agents and remote operators are ordinary clients on the 9P path, each with its own identity. They read status files, write one-line commands and ask for grants like anyone else. Sophia builds no special powers for them. Observer, operator and driver are three separate sets of grants, not levels, and none of them includes another. Any grant can be revoked.
+
+This is still in development. Private trials work in disposable desktops, including one over SSH, but an ordinary login issues no operator grants yet. [Who is driving the desktop?](@/blog/who-is-driving.md) explains the design and what it doesn't promise.
+
+## Wayland and Plan 9
 
 Wayland could run on the same contract, but it isn't on the roadmap. Someone could write a Wayland layer as a 9P client of the application frontend and carry its clients as sub-identities. I'll only write one myself if I run out of other options.
 
@@ -110,6 +118,6 @@ Every request meets the same checks, whether it arrives over X11 or 9P. Identity
 
 ## Status
 
-The X authority and Engine run my desktop every day. The desktop roles share the 9P core, including administration, the metadata broker and portals. Clipboard, PRIMARY and screen capture have passed installed tests. Drag-and-drop, file and URI handoff, trusted prompts and notifications are still in development. The general 9P application frontend and the shared contract between frontends and Engine are still planned.
+The X authority and Engine run my desktop every day. The desktop roles share the 9P core, including administration, the metadata broker and portals. Clipboard, PRIMARY and screen capture have passed installed tests. Drag-and-drop, file and URI handoff, trusted prompts and notifications are still in development, as is agent and remote control. The general 9P application frontend and the shared contract between frontends and Engine are still planned.
 
 ---

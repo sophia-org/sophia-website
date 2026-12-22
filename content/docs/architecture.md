@@ -77,7 +77,7 @@ Sophia divides the desktop by who may do what. The window-manager, shell, output
 
 **Engine** owns the input devices, the scene graph, damage tracking, frame timing, rendering and the display. It speaks no client protocol. If the window manager crashes, Engine keeps the last committed frame on screen.
 
-**The X authority** is Sophia's X server. It accepts X11 connections, scopes every lookup to the client's namespace, checks each request, and passes whatever survives to Engine as transactions. It's new Rust code, written from scratch. X11 is a full frontend here, not a compatibility layer.
+**The X authority** is Sophia's X server. It accepts X11 connections, scopes every lookup to the client's namespace, checks each request, and passes whatever survives to Engine as transactions. X11 is a full frontend here, not a compatibility layer.
 
 **The 9P core** serves a separate file tree for each role. Each role has its own endpoint, records and permissions. Clients find their endpoints in a discovery file. Every connection starts on a socket. On eligible Linux inspection connections the SDKs automatically negotiate a private pair of [shared-memory queues modeled on Redox's rings](@/blog/borrowing-redox-rings.md). Clients can keep using the socket alone. The panel uses its own earlier version of the queues.
 
