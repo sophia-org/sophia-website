@@ -1,6 +1,6 @@
 # Sophia
 
-> Sophia is a secure desktop inspired by Plan 9. It aims to be cross-platform and runs on Linux first. Engine owns input and the display. A native X11 server written in Rust serves ordinary applications. Window managers, shells, the screen lock and portals are separate processes that talk to Sophia over one 9P2000.L core, each with its own file tree and permissions.
+> Sophia is a secure display server inspired by Plan 9. It aims to be cross-platform and runs on Linux first. Engine owns input and the display. A native X11 server serves ordinary applications. Window managers, shells, the screen lock and portals are separate processes that talk to Sophia over one 9P2000.L core, each with its own file tree and permissions.
 
 Sophia is experimental and not yet a daily-driver desktop. It is not a Wayland compositor, and Engine speaks no client protocol itself. The window manager never sees window titles, process IDs or pixels. Native applications cannot use Sophia yet: the shared frontend contract and the 9P application frontend are still planned. The status section on the home page says what is built today.
 
