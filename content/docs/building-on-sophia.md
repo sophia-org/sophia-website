@@ -6,77 +6,886 @@ weight = 2
 version = "0.1.0"
 +++
 
-You can build a window manager, a panel, a launcher or a whole desktop on Sophia. Engine takes care of input, compositing and the display. Your component talks to Sophia through the role files the 9P core gives it. Ordinary applications use X11 for now.
+This is the map for anyone who wants to build a desktop on the Sophia display
+server — a lean tiling window manager in the dwm or niri tradition, a shell in
+the Noctalia class, or a full desktop environment along the lines of XFCE or
+COSMIC. It tells you which component owns what, which protocol each piece
+speaks, and how the pieces fit together. Each section links to the document
+that owns the details. This one owns the shape.
 
-Sophia is experimental, and native applications can't use it yet, because the shared contract and the application frontend aren't finished. Build against the window-manager, shell, inspection and portal roles that work today, and check each role's version and capabilities before you rely on a feature.
+WM, shell and [output](https://github.com/sophia-org/sophia/blob/master/docs/sophia-output-files.md) roles use admitted 9P2000.L
+files. Each role has its own endpoint, permissions and lifetime. Daily-driver
+qualification remains in progress. The accepted
+[9P2000.L direction](https://github.com/sophia-org/sophia/blob/master/docs/sophia-9p-control-bus.md) also includes a planned application
+frontend alongside X11; that application frontend remains design work.
 
-## Use an SDK
+Panel UI is supplied by the user's chosen shell. Sophia does not add a built-in
+workspace bar or reserve a fixed strip merely because a WM publishes indicators.
+Engine validates and commits descriptors, composites pixels, and enforces input
+and reservation ownership; the shell chooses its UI and placement.
 
-Two SDKs implement the client side of every role, so you don't have to write 9P records by hand:
+Start with the [native desktop capability map](https://github.com/sophia-org/sophia/blob/master/docs/native-desktop-capabilities.md)
+for the source-audited implementation status and remaining protocol gaps.
+Sophia enables downstream desktop development; its roadmap does not require
+shipping a complete desktop UI. Integrated and independent clients use the
+same authority boundaries. Current modular admission covers three explicit
+roles, not arbitrary additional providers.
 
-- the [C SDK](https://github.com/sophia-org/sophia-desktop-sdk-c), native C99 libraries that need no Sophia checkout and that Nim and other languages can call;
-- the [Rust SDK](https://github.com/sophia-org/sophia-desktop-sdk-rs).
+Native shell reference sheets use revision 3's read-only shortcut catalog and
+bounded presentation candidates. See [reference sheets](https://github.com/sophia-org/sophia/blob/master/docs/shell-reference-sheets.md)
+for the generic wire, private shell configuration, and shared JetBrains Mono
+presentation default. WM clients do not render this UI or receive its contents.
 
-Both are checked against the same specifications, listed on the [Protocols](@/docs/protocols.md) page. You can also speak 9P directly.
+Descriptor application launchers use revision 4's catalog and presented
+activation exchange; revision 7 adds a separately admitted client-rendered
+launcher and revision 8 a persistent catalog consumer. Session owns source
+policy and execution. The client owns search, ordering and its own raster;
+Engine owns presentation and input authority (and descriptor drawing). The WM
+receives the operation opening the menu, not catalog contents. See
+[application launchers](https://github.com/sophia-org/sophia/blob/master/docs/application-launcher.md) and the capability map.
 
-## Start from your namespace
+## The One Rule
 
-Your component doesn't open a private socket with its own protocol. It attaches to the core, proves who it is, and gets a socket directory with one endpoint for each role it may use, plus a discovery file that lists them. The tree at each endpoint is everything you've been granted. The server checks every attach, walk, open, read and write, so if your code reaches for a tree it wasn't given, the server stops it.
+Sophia doesn't divide the desktop by feature. It divides it by who may see
+pixels.
 
-A small command is a line written to a `ctl` file, and state comes back from a `status` file. Frame-rate traffic uses compact binary records. Each file has one grammar and one version. If you can't parse a line completely, reject it.
+- **Engine** owns the composed scene, its presentation, and access to foreign
+  scene pixels. Clients may create and read their own content; reading another
+  domain's pixels requires a portal grant.
+- **Policy clients** — the window manager and the shell — decide what happens.
+  They draw nothing, or they draw blind.
+- **Portals** move data between confinement domains: one transfer at a time,
+  brokered, with an identified recipient and the user's consent.
 
-You can ship several components together as a desktop bundle. They'll share styling and configuration, but not permissions: each component still attaches with its own identity and gets its own tree.
+Every design question in this document resolves against that rule. A feature
+that needs to read the screen belongs to Engine, or behind a portal decision.
+A feature that needs application metadata is either refused or becomes a
+portal the application opts into. There are no exceptions for convenience,
+because every exception is exactly what the confinement exists to prevent.
 
-## Choose what to build
+Rendering has a corollary, the Compositing Operator Rule from
+`docs/compositor-graphics.md`: Engine admits a drawing primitive only when the
+client physically cannot perform the operation itself. A future content shell
+rasterizes its own widgets. Engine does the blur, because blur reads pixels the
+shell must never see. The confined descriptor tier cannot rasterize widgets;
+Engine renders its fixed chrome from sanitized descriptors.
 
-| Component | What it talks to | Status |
-| :-- | :-- | :-- |
-| Window manager | Window-manager role files: snapshots in, proposals out | Works today |
-| Shell or panel | Shell role files, as UI elements or as your own pixels | Works today |
-| Tool, status reader, agent | Inspection, output and administration files | Mostly; administration hasn't moved yet |
-| Portal client | 9P files for granted objects and screen capture | Clipboard and capture verified on an installed desktop |
-| Ordinary application | X11 through the X authority | Works today |
-| Native 9P application | The application frontend | Not yet; the contract comes first |
-| New protocol frontend | A translator that is a client of the application frontend | Open to anyone once the application frontend lands |
+## Bring Your Own Language
 
-## Write a window manager
+The published 9P files are Sophia's interface. WM and shell roles expose
+9P2000.L files containing bounded binary records: explicit lengths, epochs,
+identities, field widths and reserved bytes. A client can implement the
+published file contract in any language, with or without an SDK. The independent
+[C](https://github.com/sophia-org/sophia-desktop-sdk-c) and
+[Rust](https://github.com/sophia-org/sophia-desktop-sdk-rs) desktop SDKs are
+optional helpers. They provide clients and codecs without requiring Sophia's
+implementation crates. Both include a 9P client and sessions for the WM, shell,
+output and administration roles. [SDK choice](#sdk-choice-and-api-parity) says
+when one is worth using.
 
-Your window manager keeps its own layout model, whether that's a tiling tree, scrolling columns or workspaces, and keeps it to itself. Engine doesn't impose one. The exchange is a loop. The core hands you a snapshot of anonymous nodes. You read their sizes and positions, update your model, and write back a proposal for layout and focus. Engine checks the bounds and commits geometry and pixels together. If your window manager goes down or restarts, Engine keeps the last frame on screen until it's back.
+An optional SDK does not make admission optional. Session admits every client,
+and a supervised role must complete
+[launch authentication](https://github.com/sophia-org/sophia/blob/master/docs/factotum-launch-authentication.md) whether or not it
+uses an SDK.
 
-Your window manager never sees titles, process IDs, clipboard contents or pixels, and it never learns which namespace a node belongs to. It registers named actions. The session matches shortcuts to them and decides what, if anything, a launch request starts, so your window manager never needs to know a program's path.
+Hagia and Narthex are separate Nim clients. Sophia's conformance gates also
+compile independent C peers and exercise them against its file exports,
+admission and recovery owners. The old revision-3 WM socket client archive has
+retired with that transport.
 
-Start with a window manager that places one window. Add focus and workspaces once the snapshot-and-proposal loop survives a restart of your own process.
+Start with the [WM file contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md) or
+[shell file contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md). The language-neutral schemas in
+`protocol/*.kdl` define the layouts and bounds. Shared row corpora and
+independent valid/malformed file tests check interoperability. An admitted
+WM can read [`status`](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md#status) for its negotiated
+capabilities and retained event counts. Reopen the file for a fresh snapshot.
 
-## Write a shell
+## Application Frontends And Shell Toolkits
 
-A shell can work in one of two ways. Both need server support and an operator grant.
+For a Session-launched tool, follow [Adopt a Session namespace](https://github.com/sophia-org/sophia/blob/master/docs/namespace-client-guide.md)
+to select an approved recipe, discover endpoints and authenticate through the
+independent SDKs. Normal application assignments are automatic; the explicit
+developer launcher is for independently built tools under administrator-approved
+policy. Namespace visibility never grants control or approves a portal transfer.
 
-In the first, your shell picks from UI elements Engine already knows how to draw. You receive the elements you're allowed to use, choose their order and what's selected, and send back your choice. Engine draws it and tells you when someone acts on what it showed. Switchers and launchers fit this model well, and your shell needs no rendering code of its own.
+`sophia_shell_v1` is a native Sophia role protocol independent of the protocol
+applications use. An X11 application connects to the X Server Frontend; a
+native shell connects to its separately admitted shell endpoint. A future
+Wayland or native application frontend could translate into Engine's existing
+authority boundaries while the shell keeps speaking the same role protocol.
+The [9P application frontend](https://github.com/sophia-org/sophia/blob/master/docs/sophia-9p-authority.md) is an accepted target but
+remains separate implementation and acceptance work; X11 is today's application
+path. Choosing 9P for both desktop roles and applications does not combine their
+grants or make application content equivalent to shell content.
 
-In the second, your shell draws its own widgets. It renders them, submits the pixels along with the areas that respond to input, and Engine handles placement, clipping, compositing and input. Keep four stages apart in your code. Allocation gives you a size. Upload copies your pixels into the renderer. Presentation means the frame reached the screen. Release means the renderer no longer holds your pixels. An accepted upload hasn't been shown yet. Don't free a buffer on close while the renderer still holds it, and take the same care when you cancel or disconnect.
+Lom is the driving content client, using a downstream Xilem/Masonry/Vello
+adapter. Toolkit types, rendering integration and private configuration stay
+downstream; they are not Sophia dependencies or public wire types. Other native
+toolkits and languages must be able to build the same behavior from the
+published protocol. Narthex remains the independent descriptor reference;
+Quickshell and Noctalia remain sources of workflow and feasibility evidence.
 
-Drawing a panel gives you no pixels outside your own surface. If you want a screenshot, ask for a portal grant; you can't just read the screen.
+The historical [reference-client audit](https://github.com/sophia-org/sophia/blob/master/docs/shell-reference-client-audit.md) starts
+with one panel and one interactive popout. CPU content, direct GPU launch
+admission and discrete input now have production paths; the capability map
+distinguishes their tested scope from remaining lifecycle/native acceptance.
+An ordinary X11 Quickshell panel
+exercises the application frontend and does not acquire the native shell role.
 
-## Configure the desktop
+### Rendering Your Own Shell
 
-The desktop profile lives at `~/.config/sophia/desktop.kdl`, or at `sophia/desktop.kdl` under `XDG_CONFIG_HOME`. It picks the components and sets their permissions. Your component keeps its own preferences, such as fonts, colors and layout options. The profile can also carry settings for the chosen window manager, and the window manager checks them itself.
+Implement the shell presentation lifecycle once: negotiate permitted features,
+obtain exact allocation dimensions, render your own pixels, submit immutable
+resources with matching targets, and handle pacing, outcomes and release.
+Engine enables input only from the exact native-presented candidate. Your
+toolkit objects, shader programs and widget state do not enter the public wire.
+The optional Rust client library can help with this lifecycle; an independent
+implementation needs no Sophia libraries.
 
-Permissions come from the person running the desktop, never from your config file. A panel can ask for forty pixels along a screen edge, and Engine checks that against what the profile allows. Changing your own settings can't raise the limit.
+Execution permission is separate. A CPU-rendered client needs no GPU grant;
+Lom's chosen GPU path requests an explicit default-denied render-node permission
+and reads its result back into the existing CPU-byte transport. The accepted
+[execution decision](https://github.com/sophia-org/sophia/blob/master/docs/notes/decisions/mn4mzcnf-separate-shell-presentation-from-gpu-execution-permission.md)
+targets stock Linux without a custom kernel, hard aggregate VRAM guarantee,
+mandatory GPU bridge or Vello dependency in Sophia. Direct GPU access accepts
+driver/resource-availability risk and grants no foreign pixels, application
+display, general input or KMS authority. Its launch path is implemented;
+[configuration](https://github.com/sophia-org/sophia/blob/master/docs/configuration.md) describes the explicit operator selections.
+That does not establish complete resource/recovery or daily-driver acceptance.
 
-## Move data through portals
+Measure the first image path before introducing another transport or GPU
+execution service. A display-dependent toolkit may need a downstream adapter;
+the shell contract does not supply a private X11/Wayland server. The
+[paired plan](https://github.com/sophia-org/sophia/blob/master/docs/notes/plans/1m3z9q0j-lom-and-sophia-portable-gpu-shell-critical-path.md)
+names the server and client tasks, so a developer can implement an adapter
+without taking ownership of compositor policy or the entire desktop.
 
-For X11 clipboard transfers, use ordinary X selections. Sophia's X authority handles the private 9P request when a paste crosses namespaces. Check for a failed selection and keep the previous value if the transfer fails.
+## The Components
 
-For screen capture, use the [portal client files](https://github.com/sophia-org/sophia/blob/master/docs/portal-client-files.md) for your role. Request one output and read the granted frame. If a read returns `ESTALE`, discard any partial image. Locking the session or changing the output revokes the old grant.
+A complete desktop is three processes beside Engine, each one independently
+replaceable:
 
-The [target architecture](@/docs/architecture.md#target-portal-architecture) also covers local rings. Today's portal clients can keep using sockets. Check the role's advertised capabilities before relying on any operation. Cross-namespace drag-and-drop, file and URI handoff, trusted prompts and notifications are still in development.
+| Component | Protocol | Reference | May draw? | Sees |
+| --- | --- | --- | --- | --- |
+| Window manager | `sophia_wm_v1` (r3, frozen) | [Hagia](https://github.com/sophia-org/hagia) | no | geometry, window facts |
+| Shell | `sophia_shell_v1` (r6, experimental; older negotiated capabilities supported) | [Narthex](https://github.com/sophia-org/narthex), [Lom](https://github.com/sophia-org/lom) | descriptors: Engine pixels; content: own images, production admission still closed | authorized presentation facts |
+| Broker | [broker files](https://github.com/sophia-org/sophia/blob/master/docs/sophia-broker-files.md) | in-tree | no | redacted descriptors |
 
-## Testing
+The window manager never learns titles, application identities, or pixel
+content. The current descriptor shell never learns surface identities or
+coordinates: conformance evidence records
+`surface_ids_disclosed=0 coordinates_disclosed=0`
+on every run. The broker issues and revokes the opaque action capabilities
+that let a shell activate a window it can't name.
 
-Negotiate the role version and read the answer. Treat a refusal as a normal result, not an error. Track connection epochs and record identities, so a late reply from a dead connection can't affect the one that replaced it.
+This is the X11 process model — the server owns the display, the window
+manager is just a client — plus the one thing X11 never had: the clients are
+confined. Under X11, any client can walk the window tree. Under Wayland, any
+layer-shell client can draw over your bank window. Here, neither is possible.
+The macOS comparison is instructive too: macOS split WindowServer from
+Dock.app but left no sanctioned seam for third-party window management, which
+is why tiling tools there have to disable system protection to work at all.
+`sophia_wm_v1` is that missing seam.
 
-Test the normal exchange first, then the failures: malformed records, full queues, slow replies, disconnects, revoked grants and restarts. If the server refuses a write, the operation is still yours to retry or drop. If it accepts one, don't send it again; wait for the result. Keep protocol tests off real hardware. A socket test can prove ordering and ownership, but it can't prove a frame reached a panel.
+## Scripting And Live Control
 
-## Assemble a desktop
+[Scripting Sophia](https://github.com/sophia-org/sophia/blob/master/docs/scripting.md) defines the experimental `sophia msg` interface
+for any conforming WM or shell. The session admits and authorizes callers,
+routes commands to their responsible owner, and reports correlated outcomes.
+WM action semantics remain in the WM; shell behavior stays within the shell
+role. Neither client serves a scripting socket.
 
-Pick a window manager, add a shell, set up the session's actions and ship your applications. The boundaries are the same whether you use one repository or several. Start with the smallest piece that does one thing: a window manager that places one window, or a shell that shows one image and takes it down again. Build on it once version negotiation, refusals and shutdown all behave.
+On an authorized connection, `sophia msg api` reports the
+[administrative file version and modes](https://github.com/sophia-org/sophia/blob/master/docs/sophia-admin-files.md#discovery-records).
+Use `sophia msg commands` to discover which argument-free WM actions and
+session operations this caller can invoke, including whether `reload-profile`
+and `logout` are available. Policy success follows Engine commit. A WM restart
+succeeds after the replacement's first usable commit.
+
+To script Sophia from another language, start with the
+[Python and Go examples](https://github.com/sophia-org/sophia/blob/master/examples/scripting/README.md). They need no SDK.
+`sophia_script.py watch` needs inspection to follow events. With control
+as well, `sophia_script.py run 'NAME'` invokes one listed command once
+and compares snapshots before and after it.
+[Scripts in other languages](https://github.com/sophia-org/sophia/blob/master/docs/scripting.md#scripts-in-other-languages) explains
+what a reader can ask and why a later snapshot does not prove cause.
+
+For a disposable test without a desktop login, follow the
+[agent development workflow](https://github.com/sophia-org/sophia/blob/master/docs/agent-context.md#disposable-development).
+It covers WM commands and X11 application input. Use
+[`cargo xtask agent-kit`](https://github.com/sophia-org/sophia/blob/master/docs/agent-context.md#comparing-an-installation-with-the-checkout)
+to run a probe against the installed version and the checkout.
+In a [WM session](https://github.com/sophia-org/sophia/blob/master/docs/sophia-operator-security.md#reusing-the-disposable-desktop)
+you can inspect once and use `wait` to observe the next change without
+opening host sockets.
+
+`session { control "host-admin"; }` explicitly enables the startup-only listener;
+the default is disabled. The [administrative files](https://github.com/sophia-org/sophia/blob/master/docs/sophia-admin-files.md) support
+independent clients with one pending invocation per connection (up to eight
+pipelined 9P requests) and no automatic mutation replay. Linux peer admission checks the session UID and pinned user,
+mount, and PID namespaces. It excludes Sophia's protected roles without
+claiming universal sandbox attestation. Desktop control grants no application
+data access. Delegated callers and generic shell commands remain
+unadvertised future work.
+
+## The Ladder
+
+**A window manager**, in the dwm, niri, or xmonad tradition. One binary
+using the [WM file contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md). Negotiate the capabilities
+your policy needs. A minimal tiler is a reducer: snapshot in, projection out.
+The session separately selects its shell and portal services. Start with the
+C desktop SDK's WM files client; Hagia is the full reference WM.
+`docs/sophia-wm-api.md` describes the policy semantics, and
+`protocol/sophia-wm-files-v1.kdl` defines their file representation.
+
+For smooth positional transitions, submit final placements with optional
+[translation groups](https://github.com/sophia-org/sophia/blob/master/docs/window-transitions.md). Engine owns the GPU timeline,
+frame pacing and presented input geometry; the WM retains camera and navigation
+policy. Shell clients do not acquire rendering or animation authority.
+
+Don't mistake this rung for a lesser desktop. What makes niri daily-drivable
+isn't that the compositor does everything; it's that the environment around
+the window manager is complete — clipboard, screenshots, screen capture,
+notifications all work. Sophia gives the WM rung the same completeness
+through portals and the session, and the window manager reaches them without
+gaining an inch of authority: its keybindings map to opaque session-operation
+slots. It asks for slot N; the session decides what slot N does; anything
+that moves data gets a portal decision behind it. Hagia already spawns a
+terminal, launches a browser, closes a window, and logs out this way. Lock,
+screenshot, wallpaper, and audio ride the same pattern and are queued. The
+target for Hagia plus Narthex is exactly this product: a complete,
+daily-drivable, niri-class desktop where the WM owns policy, portals own
+data, and nothing owns more than its job requires.
+
+**A shell** — bar, launcher, switcher, notifications; the Noctalia class. One
+binary speaking `sophia_shell_v1`, launched by the session into its own
+protection domain. Revision 1 carries the descriptor switcher and bounded
+work-area reservations: you order sanitized entries, Engine renders and captures
+them, and you receive an opaque activation. Revision 2 adds persistent tab-group
+descriptors for WM layouts. Narthex remains confined to descriptors; Engine owns
+the bars' geometry, GPU rendering, and hit testing. A future content capability,
+derived from a real shell's enumerated needs (`docs/sophia-shell-v1-direction.md`),
+would let you rasterize your own widgets and hand over bounded content-addressed
+textures for Engine to composite. It would still grant no screen reads.
+The bar isn't a separate component — "shell-owned" covers a
+small status strip and a full panel set alike. How your users configure it is
+covered below in Two Configs, Two Owners — the short version is that your app's
+settings are yours, and only the operator's envelope goes through Sophia.
+
+**A desktop environment**, in the XFCE, COSMIC, or macOS tradition. This is
+not a fourth protocol. A desktop decomposes into the pieces above, plus
+portals, plus ordinary applications:
+
+| Desktop feature | Where it lives |
+| --- | --- |
+| Panels, dock, launcher, OSD, lock, tray | shell |
+| Workspace and window switcher | shell (descriptor capability) |
+| Work-area reservation for panels | shell candidate, session-capped depth |
+| Drag and drop, clipboard | portals |
+| File handoff, URI open, notifications | portals |
+| Screenshot, screen recording | portals |
+| Desktop icons | shell surface launching through opaque actions |
+| Settings and control centre | edit KDL; core config hot-reloads live, the desktop profile applies at session start. A GUI is an optional third-party editor |
+| File manager | an ordinary application |
+| Session save and restore | session authority, not the shell |
+| Per-app menu bar | menu-export portal (below) |
+| Panel plugin API | the shell's own affair, inside its domain |
+
+One row deserves a word: a third-party plugin ABI isn't a Sophia concern.
+Plugins run inside the shell's protection domain and share its authority. A
+shell that loads plugins is trusting them with everything it has, and Sophia
+neither knows nor cares. What Sophia guarantees is the blast radius — a rogue
+plugin gets the shell's capability set, not the desktop.
+
+### A Desktop Is a Composition, Not a Second Platform
+
+On traditional Linux, the distance between a niri-class environment and a
+KDE-class one is architectural. The desktop environment brings its own
+compositor, its own session manager, its own config daemon, its own portal
+backends — a parallel platform, not a window manager with additions. And the
+real difference between the two was never the feature list; it's who does the
+integrating. In a WM environment, the user assembles the parts and wires them
+together. In a desktop environment, the project ships a tested-together whole:
+one settings system every component reads, a GUI that writes it, changes that
+propagate live, sessions that restore your applications and not just your
+windows.
+
+On Sophia, the architecture stops varying. Engine, session, portals, and
+broker are fixed, and both a WM environment and a full desktop are
+compositions of the same parts over the same wires. The integration glue that
+makes a desktop feel whole — traditionally a soup of session bus daemons — is
+the platform itself: the profile for configuration, session-operation slots
+for actions, portals for data, the broker for metadata. Even the WM rung
+inherits it, which is why that rung is complete rather than spartan.
+
+The unified settings system is usually the deepest thing separating the two,
+and Sophia already has the parts that matter. The desktop profile carries
+seven typed authority sections — policy, shell, shortcut, session, input,
+output, broker — with digests, validation, and a full prepare–activate–rollback
+activation machine, model-checked in TLA+. Core configuration is live: the
+session watches its file and reloads on change, waiting for input to fall idle,
+revalidating, and applying atomically or keeping what runs. The desktop
+profile's seven sections currently apply once, at session start. Its activation
+reducer is built to accept a newer generation, so re-running it is not the
+obstacle; the missing pieces are a watcher on the profile path and a live
+re-handoff of the Policy authority to the already-running window manager, since
+that authority is reached over the wire rather than settled inside the session.
+That is a genuine increment, not a toggle — but every hard part, the
+seven-authority prepare–activate–rollback machine, is done.
+
+Either way the interface is the KDL file, not an application. Edit it by hand,
+with `sed`, or with an editor someone writes. A settings GUI is therefore not
+core work — it is an optional third-party application over a file format that
+is already the interface, and it belongs outside this repository the same way
+a shell backend does.
+
+So the honest distance from the WM rung to a full desktop is a short list, in
+rough dependency order: production content admission and input in
+`sophia_shell_v1` (the wire and CPU lifecycle already exist), authorized status
+feeds beyond the current workspace indicators,
+application-session restore in the session authority, and a live
+reload path for the full profile, which needs a profile-file watcher plus a
+re-handoff of the Policy authority to the running window manager over the wire.
+A theming story across applications is the one genuinely unsolved item, since
+applications are protocol clients and their toolkits theme themselves, but
+that is a hard problem every desktop shares rather than a Sophia gap. A
+settings GUI is not on the list at all: the config file is the interface.
+
+Which yields a sentence no other platform gets to write: on Sophia, a desktop
+environment is a superset composition, not a second platform. Moving from
+niri-class to KDE-class changes what you ship — never how it's wired — and
+the climb is also the trust gradient: a complete confined desktop at the
+bottom rung, more expressiveness for more granted trust above it.
+
+## Two Configs, Two Owners
+
+For the user's view of component selection, see
+[Desktop composition](https://github.com/sophia-org/sophia/blob/master/docs/desktop-composition.md). The session-owned desktop
+profile selects the WM, native shell, and login applications. Its preferred
+user path is `sophia/desktop.kdl` under the configuration root; the legacy
+`hagia/config.kdl` remains a fallback. Those selections belong to Session and
+are excluded from the WM's staged Policy fragment. Installed executable paths
+are launcher defaults, so a desktop profile can replace a component without
+editing the session script.
+
+A developer building on Sophia will want their users to configure the thing they
+built. They can — and the config the user edits is the developer's own, not
+Sophia's. There are two layers, owned by two parties, and keeping them straight
+is the difference between an afternoon and a bad week.
+
+**Your app's config is yours.** A shell's bar colors, widget choices, fonts,
+module layout, behavior — none of it crosses into Sophia's authority, so Sophia
+neither sees it nor imposes anything on it. Pick your own format, read your own
+file, watch it and hot-reload it however you like. This is bring-your-own-config
+to match bring-your-own-language: a shell written in Zig can read TOML its own
+way. Sophia mandates a format only at the authority boundary.
+
+**The profile is the operator's envelope.** The desktop profile — the seven
+authority sections Sophia owns — is not where your users tune your app. It's
+where the operator grants what your app is *allowed* to do: shell enabled, may
+reserve up to N pixels of work area, these keybindings map to these
+session-operation slots, input repeats this fast. Sophia validates it because it
+crosses the whole session. Your app configures freely inside the envelope; the
+envelope itself is granted, not claimed. Your config file may ask for a 40-pixel
+panel, but the shell *requests* 40 through the reservation mechanism and Sophia
+caps it at whatever the profile allowed. A user cannot, through your app's
+settings, quietly grant your app more of the screen than the operator permitted
+— which is the same property that stops your app drawing a phishing prompt.
+
+The existing unified profile also carries a `policy` section as a transport for
+WM-owned settings. Sophia preserves those ordered KDL records within the checked
+envelope; it does not maintain the WM's setting vocabulary or interpret layouts,
+workspace names, gaps, or scratchpad dimensions. The selected WM validates that
+fragment before acknowledging activation. Adding a spatial-policy setting in
+Hagia therefore needs no Sophia parser update. See [configuration](https://github.com/sophia-org/sophia/blob/master/docs/configuration.md)
+for the distinction between envelope checks and WM semantic validation.
+
+**An action is a request, not a thing your app does.** This is the seam every
+developer arriving from X11 or Wayland gets wrong. When a user binds a key to
+"launch a terminal," your app does not spawn the terminal. It asks Sophia
+through an opaque session-operation slot, and the session decides what that slot
+does. Your config expresses the intent — this key, that action — but the effect
+routes through the authority that owns it. Same for anything that moves data: a
+portal decision sits behind it. You express what the user wants; Sophia decides
+whether and how it happens.
+
+## The Menu-Export Portal
+
+The per-application menu bar, macOS and Unity style, is the one classic
+desktop feature that refuses to decompose into the table above. It needs
+application metadata to flow to the shell — the menu tree of the focused
+window — and that's precisely what `docs/sophia-policy-ipc.md` forbids the
+shell from having.
+
+Sophia's answer is neither to refuse the feature nor to open the boundary.
+It's a portal. An application opts in to exporting its menu tree to an
+identified shell, through the same brokered, consent-carrying mechanism as a
+clipboard paste. An application that doesn't export simply has no global menu
+and loses nothing else. The shell renders what was exported and dispatches
+selections back as opaque actions.
+
+This inverts the usual design. Every existing global-menu implementation has
+the shell read the application: DBusMenu announces, the shell consumes, and
+anything on the bus can watch. Here the application publishes to an identified
+recipient, or nobody sees anything. It's the difference between a directory
+the world can read and a letter with an addressee. And because it's the same
+shape as every other portal, it needs no new protocol family.
+
+Status: design direction, not yet specified. It would join the portal set in
+`docs/namespaces-and-portals.md` as an eighth transfer kind.
+
+## Why There's No Desktop Protocol
+
+Protocol families here are cut along authority boundaries, never product
+categories. "Desktop" is a product category. A `sophia_desktop_v1` would need
+surfaces, work-area claims, and activation — everything `sophia_shell_v1`
+needs — and the two would drift apart while third parties guessed which one
+to implement. The spanning mechanism is capability negotiation inside a
+single family, and it's proven: `sophia_wm_v1` carries a trivial tiler and
+Hagia's full policy surface on the same frozen wire through optional capabilities.
+
+The [content-shell contract](https://github.com/sophia-org/sophia/blob/master/docs/content-shell.md) makes the session's operator
+policy the gate for content capability. Selecting a shell does not grant every
+capability it requests. The grant is explicit, established at startup, and
+recorded in effective-profile and launch evidence. The current `content` setting
+expresses policy, but the production GPU gate still fails closed. Accepting a
+new execution design does not enable an installed profile.
+
+## Two Kinds of Shell, Named Honestly
+
+Sophia has two architectural models for native shells. Descriptor mode is
+implemented; the CPU content lifecycle is implemented in the same family while
+production admission and discrete input remain incomplete.
+Narthex remains the maintained descriptor reference, including its native
+application launcher. Neither model is a requirement to use a particular toolkit.
+
+| Developer choice | Descriptor shell today | Content shell contract |
+| --- | --- | --- |
+| Visual design | Supported ordering, selection, visibility, and appearance settings | Own widgets, typography, artwork, and internal layout |
+| Drawing | Engine renders fixed feature vocabulary | Shell rasterizes its content; Engine validates and composites it |
+| Input | Engine supplies exact presented actions and feature-specific input | Same authority, with separately admitted interaction extensions |
+| Effects | Only the feature's admitted vocabulary | Own-content artwork plus negotiated Engine effects and transitions |
+| Trust | Less freedom to misrepresent visual meaning | Arbitrary artwork requires trusting the shell's presentation more |
+
+Suppose an Aurora developer wants a custom panel with an illustrated button and
+an anchored popout. Aurora renders those widgets and proposes their content and
+targets. Engine places and presents them, then sends an action for the exact
+button the user activated. Aurora changes its local state and submits new
+content. It need not translate its toolkit into an Engine widget tree.
+
+Aurora can generate effects from its own artwork. A backdrop blur instead needs
+foreign scene pixels, so it requests a supported Engine effect without receiving
+those pixels. A novel scene-sampling effect needs separately trusted renderer
+integration under the graphics contract, not a shader uploaded by the shell.
+Engine retains transition timing and presentation scheduling.
+
+Arbitrary artwork can imitate another interface or mislabel an action. Validating
+a presented target does not prove that its label is honest. Descriptor constraints
+reduce that freedom; they do not establish a general phishing-prevention claim.
+Content permission still grants no foreign pixels, WM authority, or process
+execution. A custom launcher therefore needs explicit identity and activation
+semantics beyond the first panel/popout workflow.
+
+One admitted native shell may combine both capabilities, for example a custom
+panel with a descriptor launcher. This contract does not add
+multiple native shell clients. See [Content Shells](https://github.com/sophia-org/sophia/blob/master/docs/content-shell.md) for the
+behavioral contract and [desktop composition](https://github.com/sophia-org/sophia/blob/master/docs/desktop-composition.md) for the
+user's component choices.
+
+## Writing a Component over 9P
+
+Use this walkthrough to build a bar, dock, launcher or edge provider.
+A window manager follows the same pattern against
+[WM files](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md). The rules below are summaries. The
+[shell files contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md) and
+[`sophia-shell-files-v1.kdl`](https://github.com/sophia-org/sophia/blob/master/protocol/sophia-shell-files-v1.kdl) own every
+number and byte, and they win where this text and they differ.
+
+Use a 9P2000.L client for the role files. The bar example also requires
+the negotiated image channel for pixels. The server speaks the
+[Sophia 9P profile](https://github.com/sophia-org/sophia/blob/master/docs/sophia-9p-profile.md). The server returns `EOPNOTSUPP` for
+`Tlcreate`, `Tmkdir` and `Tunlinkat`. Every file you use already exists in your root.
+
+### Admission and your namespace
+
+Session decides what you are before you connect. You do not ask for a role.
+
+- Session launches each component in its own confined namespace and gives it
+  one private endpoint. Nothing in that namespace reaches another component's
+  endpoint.
+- You authenticate through Factotum with `uname="shell"` and the `aname` of
+  your role, one of `bar`, `dock`, `launcher` or `edge`. See
+  [launch authentication](https://github.com/sophia-org/sophia/blob/master/docs/factotum-launch-authentication.md). On the wire
+  that is `Tauth`, then `Tattach` with the afid it gave you. The pixel ring is
+  granted only on an attach made through an afid.
+- One attach is admitted per connection epoch. A restarted process gets a new
+  epoch and starts again from the beginning.
+- A path, attach name, UID, fid or qid grants nothing. Authority is the
+  admitted peer plus the role profile Session fixed for it.
+
+After attaching, read `api`. It returns a line of this form.
+
+```
+sophia-shell-files version=<api> role=<profile> epoch=<connection epoch> fd_transfer=none
+```
+
+Keep the epoch. Every record you write carries it in its header.
+
+List the root with `Treaddir` as negotiation and setup progress. The
+[root vocabulary](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md#root-vocabulary) depends on
+the role and negotiated capabilities. A content client uses the
+following files.
+
+| Name | You | For |
+| --- | --- | --- |
+| `api` | read | The line above |
+| `transaction` | read/write | Staging one record |
+| `transaction-reuse` | read/write | Optional reusable writer for the same buffer |
+| `submit` | write | Submitting the staged record |
+| `events` | read | Everything Session tells you |
+| `ack` | write | Releasing events you have handled |
+| `limits`, `outputs` | read | Your grant's limits and output facts |
+| `owned-ring-v1` | write | Registering and offering pixels, once the image channel is ready |
+
+### Records, submit and what success means
+
+Ordinary shell records use a 32-byte little-endian
+header containing total bytes, API version, record kind, connection epoch, submission ID
+and event sequence. The layout is in
+[WM files](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md#binary-envelope-and-payload-ownership) and applies unchanged here.
+
+To submit an ordinary shell request, follow these steps.
+
+1. Walk to `transaction` and open it. Wait for both the walk and the open to
+   succeed before writing. An early successful open does not authorize data.
+2. Write one complete record. Its submission ID must be higher than your last.
+3. Write to `submit`, naming the epoch, the submission ID and the exact
+   length.
+
+A successful `submit` means Session has custody of the record. It does not
+mean the request was granted. The outcome arrives later as its own event.
+This holds for every request in the interface, and treating a successful
+write as a result is the commonest mistake a new client makes.
+
+Submitting the same record again before its acknowledgement succeeds without
+doing the work twice. A replay at or below the watermark answers `EALREADY`.
+`EAGAIN` means nothing was transferred, so the same submit may be tried again.
+
+Start with `Negotiate`. Supply the minimum and maximum revisions and
+required capabilities. Expect `Negotiated` on success. A policy refusal
+can yield `Refused` before revocation. An unsupported offer may close
+the attach without an event. Negotiate once per epoch.
+
+### Events are reads
+
+Session delivers ordered records, including ring events, through
+`events` and you read them.
+
+- A read at the tail blocks until the next record. Keep one read outstanding.
+- Sequences rise strictly. Records arrive whole.
+- Match replies by tag. A pending `events` read does not hold up your other
+  requests, and replies may arrive in a different order from the requests.
+- Write the highest sequence you handled to `ack` to release journal storage.
+- For a content action, submit a separate answer through `transaction`
+  and `submit`. The journal acknowledgement alone cannot answer an action.
+
+Acknowledge as you go. The journal holds 256 records. If it fills and you
+make no acknowledgement progress for 2000 ms, Session closes and revokes your
+component alone. A reader that keeps acknowledging is never closed by this
+rule.
+
+A read below the retention floor returns `ESTALE`. A revoked attach
+can return the same error. Check the epoch and stop on revocation.
+Journal offsets count bytes. Acknowledgements name event sequences.
+
+### Snapshot objects are pinned
+
+Read `limits` after negotiation. When an event announces a new generation
+and qid for `outputs`, open the file to read the snapshot. The same
+pattern applies to `catalog` and `indicators` when available.
+
+- Opening pins the object that is current at that moment. It will not change
+  under you, however long you read.
+- Session keeps the current object and at most one older one that is still
+  pinned. You may hold one pin per file. A second open answers `EBUSY`.
+- An object not yet published answers `EAGAIN`.
+- `getattr` reports the generation and qid you actually opened. If they do
+  not match the event you are handling, clunk, reopen and continue from the
+  newest event.
+
+A stale pin is never authority. Every request names the exact generation it
+acts on and Session checks it against current state.
+
+### Pixels go through the pixel ring
+
+For CPU pixels follow the [revision 10 amendment](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md#revision-10-owned-ring-cpu-images).
+The earlier byte-transfer description in the shell files contract is
+historical. The [export](https://github.com/sophia-org/sophia/blob/master/crates/sophia-runtime/src/shell_transport/files/export/objects.rs)
+has no `upload` directory. The [submission handler](https://github.com/sophia-org/sophia/blob/master/crates/sophia-runtime/src/shell_transport/files/export/submission.rs)
+rejects `ResourceBegin` and `ResourceEnd` with `EINVAL` before taking custody.
+
+For the CPU image path, negotiate revision 10 with bit 15 (`OWNED_RING`)
+and bit 7 (`CONTENT_SURFACE`). Request both explicitly. There is no
+fallback to byte uploads. The [owned-ring contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-owned-ring.md) and
+[`sophia-owned-ring-v1.kdl`](https://github.com/sophia-org/sophia/blob/master/protocol/sophia-owned-ring-v1.kdl) own the
+bytes.
+
+The ring is a file you create and keep writing to. It holds one to four slots, each a
+4096-byte header whose first eight bytes are a generation, then pixels. Two
+channels are involved. Control records go to the `owned-ring-v1` file in your
+root. The file descriptor itself goes over the authenticated image channel,
+whose socket sits beside your 9P socket. Descriptors never travel on the 9P
+stream.
+
+#### Register the ring once per connection
+
+1. Open the image channel and wait for ChannelReady. `owned-ring-v1` appears
+   in your root only after that.
+2. Write a Register record to `owned-ring-v1` with the slot count and a per-slot
+   capacity no larger than your `max_resource_bytes`.
+3. Wait for RingAdmitted, then send the ring's descriptor on the image
+   channel. Wait for RingReady. RingRefused is final for this connection.
+
+#### Offer an image
+
+1. Write the slot's generation and its pixels, tightly packed premultiplied
+   BGRA.
+2. Write an Offer to `owned-ring-v1` naming the slot, its generation, the
+   resource, the allocation and output it is for, and the width and height.
+   `EAGAIN` means temporary pressure. Try again without extending your own
+   deadline.
+3. Wait for resource admission (1) and acceptance (2). Then
+   wait for SlotReleased.
+
+Do not touch the slot between the Offer and its SlotReleased. Session copies
+the pixels at acceptance and checks the generation before and after reading.
+A slot that changed is rejected. After SlotReleased the slot is yours to
+reuse, and the accepted image lives on as Session's own copy.
+
+Two lifetimes are easy to confuse. SlotReleased is about your slot. The
+resource you offered stays charged to you until you submit `ResourceRetire`
+and `ResourceReleased` arrives, once, when its last consumer has let go. That
+can be well after the retire, so keep reading events and do not block on it.
+
+The ring's events share the `events` journal, its sequence numbers and its
+acknowledgement. They carry their own magic, so look for it before decoding a
+record as an ordinary shell record.
+
+The limits are small on purpose. Read them from `limits` and do not assume
+the prototype values in the [content limits](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md#content-limits)
+table. A slot holds at most 4 MiB, and an image must fit one slot whole.
+
+### Revocation
+
+Session can end your grant at any time, for example on a restart, a failed
+launch or a stalled reader. You will see it as `ESTALE` on every held fid and on
+any waiting read, and then the socket closes.
+
+- Stop. Do not retry on the same connection, and do not reconnect as another
+  role.
+- Your fids, pins, slot bindings and submission IDs
+  belong to the old epoch.
+- A presentation of yours that is still on screen may keep its storage after
+  you are gone. Session cleans it up.
+- If Session relaunches you, you get a fresh epoch and negotiate again.
+
+Write the revoked path first and test it. It is the one every component takes
+eventually.
+
+### A worked bar
+
+A bar that draws its own pixels on one edge of an output, start to finish.
+Each step names the file and the contract section that owns the detail.
+
+| Step | File operation | Expected result |
+| --- | --- | --- |
+| 1. Attach | `Tauth` as `shell` / `bar`, `Tattach` with the afid, read `api` | The epoch |
+| 2. Listen | Open `events`, start one read | Records, from now on |
+| 3. Negotiate | `Negotiate` for exactly revision 10 with bits 0, 7 and 15 | `Negotiated` |
+| 4. Learn the grant | Read `limits` and handle the `outputs` announcement as it arrives | Pinned objects |
+| 5. Set up the ring | Image channel, Register, send the descriptor | ChannelReady, RingAdmitted, RingReady |
+| 6. Ask for space | Allocation record for one output edge | Grant or rejection |
+| 7. Send pixels | Fill a slot, write an Offer | Resource status 1 then 2, then SlotReleased |
+| 8. Ask to draw | Frame demand record | A frame permit |
+| 9. Present | One candidate record carrying the permit, the resource and its placement | Prepared, then presented |
+| 10. React if input was granted | Read each action and submit its `ActionAck` | Continue reading events |
+| 11. Retire | `ResourceRetire` for an image you no longer show | `ResourceReleased`, later and once |
+
+The [independent C peer](https://github.com/sophia-org/sophia/blob/master/crates/sophia-conformance/tests/support/shell_content_file_peer.c)
+implements this sequence with the C SDK. The basic profile omits input.
+Step 10 applies only to a bar that also requires bit 8.
+
+- **Step 3.** The oracle asks for bit 0 (the bar's descriptor compatibility
+  bit), bit 7 (content surface) and bit 15 (owned ring), with minimum and
+  maximum revision both 10. A bar that takes input adds bit 8 (content
+  discrete input) to what it requires. The per-profile rules are
+  in the [admission table](https://github.com/sophia-org/sophia/blob/master/docs/sophia-shell-files.md#admission-and-grants) and
+  the [owned-ring contract](https://github.com/sophia-org/sophia/blob/master/docs/sophia-owned-ring.md#negotiation-and-discovery).
+  Ask for exactly what your role is given.
+- **Step 6.** An allocation can later be released or invalidated by an
+  event. Treat the grant as revocable and handle both.
+- **Step 7.** The Offer names the allocation, so the allocation comes first.
+- **Step 8.** A permit lasts at most 250 ms and permits are paced at 120 Hz.
+  A candidate needs a live one.
+- **Step 9.** `presented` means that exact candidate was shown on its output.
+  `prepared` does not. A candidate may also end `rejected` or `superseded`.
+- **Step 10.** Input arrives as actions on targets you declared in a
+  presented candidate. No coordinates cross. The acknowledgement is a record
+  (kind 265) sent through `transaction` and `submit`. It is separate from the
+  `ack` file, which only releases journal records, and you need both.
+- **Step 11.** The release can come long after the retire, while the
+  renderer still holds the image. Keep handling events. Do not wait on it
+  before exiting or drawing again.
+- **Throughout.** Acknowledge events as you handle them, and keep exactly one
+  `events` read outstanding.
+
+To draw the next frame, raise your candidate generation and repeat from step
+8. To change the picture, repeat step 7 with a new resource ID first, and
+retire the image it replaces.
+
+For working code, the Rust and C SDKs under `vendor/` carry the record codecs
+and client crates, and [Lom](https://github.com/sophia-org/lom) is a shell
+built on this interface. Public interface changes land in both SDKs. See
+[SDK choice and API parity](#sdk-choice-and-api-parity).
+
+## Verification Culture
+
+Anything that claims conformance can prove it, and nobody has to trust
+anybody:
+
+- The protocol corpus — golden frames, malformed frames, fixed records — is
+  shared. Sophia's generated codecs and every independent client parse the
+  same bytes. Rust, C, and Nim clients already pass it.
+- Reference clients live in separate repositories with no Sophia build
+  dependency, so a wire change that breaks them is a compatibility break, not
+  a refactor.
+- Physical proofs on real hardware bind the exact signed commit and binary
+  digest of every component into an archived record. Your desktop can adopt
+  that machinery or ignore it; the protocols don't care.
+
+For an X11 application, the [disposable agent bridge](https://github.com/sophia-org/sophia/blob/master/docs/sophia-operator-security.md#disposable-agent-bridge)
+can inspect, interact with and capture a private test desktop. Input is
+synthetic. The optional `driver_cancelled` field gives the cause of a
+cancelled transition. An earlier press may have landed. Check the effect
+before issuing another gesture.
+
+The optional [private remote login](https://github.com/sophia-org/sophia/blob/master/docs/sophia-operator-security.md#private-remote-login)
+uses the existing desktop streams. It has no public connection endpoint.
+It defaults to off. Only the administrator's separate `remote.kdl` can
+enable the private login attempt. The protected registration also needs
+the root-only `state/receipts/revoked` directory. Use the local
+[revocation commands](https://github.com/sophia-org/sophia/blob/master/docs/sophia-operator-security.md#private-remote-login)
+to retire a device or agent key. Changing the switch alone leaves an
+active grant running.
+In a paired registration the supervised agent receives a single 9P
+frames stream. Its human sponsor stays connected for the grant.
+Use the disposable desktop for development. The isolated relay check
+exercises both client languages. The [diskless guest](https://github.com/sophia-org/sophia/blob/master/docs/validation.md#private-remote-login-in-qemu)
+exercises the native login, both stream clients, agent reader, takeover
+and key retirement without a live seat.
+
+See [Validation](https://github.com/sophia-org/sophia/blob/master/docs/validation.md) for the test catalog.
+
+## SDK choice and API parity
+
+The published 9P files are the interface. The SDKs are optional helpers.
+
+Nothing may be possible only through an SDK. If a client needs a fact that
+appears only in SDK or Sophia source, that is a documentation bug. Report it
+and fix the document.
+
+An SDK saves you from writing these parts yourself:
+
+- encoding, decoding and checking the binary records;
+- the launch authentication conversation;
+- reconnect, submission and acknowledgement state;
+- the pixel path.
+
+Some work uses a channel beside the role's 9P stream, so a 9P client alone
+does not cover it. An implementation without an SDK must provide the ones its
+role needs:
+
+| Channel | Needed by | Contract |
+| --- | --- | --- |
+| Launch channel, inherited as the descriptor named by `SOPHIA_LAUNCH_AUTH_FD` | Every supervised role: WM, lock, output and shell components | [Launch authentication](https://github.com/sophia-org/sophia/blob/master/docs/factotum-launch-authentication.md) |
+| Image channel, a separate local socket that carries file descriptors | Shell components and lock providers that supply pixels | [Image channel](https://github.com/sophia-org/sophia/blob/master/docs/sophia-image-channel.md), and the [pixel ring](https://github.com/sophia-org/sophia/blob/master/docs/sophia-owned-ring.md) for shell CPU pixels |
+| Portal file channel, the granted directory's `transport` socket | Portal clients that open or save files. This trial is off by default. | [File and URI handoff](https://github.com/sophia-org/sophia/blob/master/docs/portal-handoff-files.md#file-channel) |
+| Control ring, set up over the image channel | Nobody. It is an optional faster path for a bar. | [Control ring](https://github.com/sophia-org/sophia/blob/master/docs/sophia-control-ring.md) |
+
+A script that only watches or runs permitted commands needs none of them,
+but Session still decides whether to admit it. See
+[scripting](https://github.com/sophia-org/sophia/blob/master/docs/scripting.md#scripts-in-other-languages).
+
+Sophia does not plan an SDK for each language. From another language, bind to
+the C SDK or write to the files. Rust programs can use the Rust SDK directly.
+Both SDKs are required to provide equivalent public desktop capabilities,
+including lifecycle, errors and recovery. Their naming and memory management
+can follow each language's conventions.
+
+Both SDKs also include broker and portal clients. Their lock clients
+target a draft contract. Check the
+[SDK parity plan](https://github.com/sophia-org/sophia/blob/master/docs/notes/plans/9cd1ie0x-publish-independent-sophia-client-libraries.md#t333--match-the-c-and-rust-public-apis)
+and each release's declared coverage before choosing an interface.
+
+### Signing in a supervised child
+
+The [launch contract](https://github.com/sophia-org/sophia/blob/master/docs/factotum-launch-authentication.md#role-afid-conversation-t317-candidate)
+defines what Session checks. This is the sequence used by the C client
+on an already provisioned launch. Keep the role stream and the inherited
+[relay](https://github.com/sophia-org/sophia/blob/master/docs/factotum-launch-authentication.md#provisioned-relay-and-bounded-verification-ingress)
+separate. Each needs its own fids and request tags.
+
+1. Take the relay descriptor from `SOPHIA_LAUNCH_AUTH_FD` and set
+   close-on-exec. For the role endpoint, use `lstat` to require a socket
+   owned by your effective UID. After connecting, check the peer UID
+   against the same UID with `SO_PEERCRED` on Linux or `getpeereid` on
+   FreeBSD. Stop on failure.
+2. Exchange `Tversion` for 9P2000.L on the role stream, then the relay.
+   Attach the relay with empty uname, aname `sophia-launch-relay-v1`
+   and numeric `NOUID`. Walk to `rpc` and open it for read/write (mode 2).
+3. Send `Tauth` on the role stream with the role's prescribed uname and
+   aname and numeric `NOUID`. An earlier attempt can still be draining.
+   On `EAGAIN` here the C client waits 10 ms and retries `Tauth` within
+   the original five-second budget. Other errors end this attempt.
+4. Read exactly 40 bytes at offset 0 on the role afid. Check the first
+   two little-endian u32 values (version 1, kind 1). Write the entire
+   record unchanged to relay `rpc` at offset 0. Require a full write.
+5. Read eight bytes from `rpc` at offset 0, then eight bytes from the
+   role afid at offset 40. Require version 1 and errno 0 in each pair of
+   little-endian u32 values. Reject short reads.
+6. Send `Tattach` on the role stream with that afid and the same claims.
+   Once it succeeds, clunk the afid, relay `rpc` and relay root, in order.
+   Keep the attached role root. Never fall back to an unauthenticated
+   role attach after a failure.
+
+For a second endpoint, finish the first exchange and drain the relay.
+It must have no live fids, pending requests or unread replies. Start
+again with a fresh role stream and a fresh version exchange on both
+streams. Leave the first attached role stream alone. Each endpoint
+needs its own verification.
+
+## Where to Start
+
+| You want to build | Read next | Copy from |
+| --- | --- | --- |
+| A window manager | `docs/sophia-wm-api.md`, `docs/sophia-wm-files.md` | the C or Rust WM client, then Hagia. Without an SDK: [writing a client](https://github.com/sophia-org/sophia/blob/master/docs/sophia-wm-files.md#writing-a-client-from-these-files) and the test-only [`sophia_wm.py`](https://github.com/sophia-org/sophia/blob/master/examples/window-manager/sophia_wm.py) |
+| A shell | `docs/sophia-shell-files.md`, `protocol/sophia-shell-files-v1.kdl`, [paired plan](https://github.com/sophia-org/sophia/blob/master/docs/notes/plans/1m3z9q0j-lom-and-sophia-portable-gpu-shell-critical-path.md) | Narthex for descriptors; Lom for the developing content adapter |
+| A full desktop | this document, then both of the above | Hagia and Narthex, as the split to imitate |
+| Portal-using apps | `docs/namespaces-and-portals.md` | — |
+| A script that watches or runs commands | `docs/scripting.md` | [`examples/scripting`](https://github.com/sophia-org/sophia/blob/master/examples/scripting/README.md), in Python and Go without an SDK |
+
+The shell interface remains experimental. Revision 1 provides a switcher and
+bounded reservations; revision 2 adds tabs, 3 reference sheets, 4 the launcher,
+5 content vocabulary and 6 indicators. Available vocabulary is not a granted
+workflow. The [implementation record](https://github.com/sophia-org/sophia/blob/master/docs/lom-content-implementation.md) names
+existing boundaries and the production/acceptance gaps still open for content.
+
+### Tabbed WM layouts
+
+The [tabbed-layout protocol](https://github.com/sophia-org/sophia/blob/master/docs/tabbed-layouts.md) is an example of the descriptor
+shell tier. A WM commits opaque group membership and bar geometry alongside its
+layout projection. Sophia remaps those facts into sanitized, recipient-local
+shell descriptors. The shell confirms its candidate through `sophia_shell_v1`;
+Sophia renders and presents the bars through its normal GPU composition path.
+Neither a private WM–shell channel nor application metadata in the WM is needed.
+Richer raster content still requires a separate, explicitly negotiated capability.
