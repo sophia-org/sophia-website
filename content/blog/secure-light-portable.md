@@ -1,18 +1,19 @@
 +++
-title = "Safe, light and portable"
+title = "Secure, light and portable"
 description = "Three goals guide every design choice in Sophia: security, low CPU cost per frame, and portability. Here is what each one means, which one wins when they conflict, and what isn't done yet."
 date = 2026-12-26
+aliases = ["/blog/safe-light-portable/"]
 [taxonomies]
 tags = ["9p", "security", "performance", "portability"]
 [extra]
 author = "niltempus"
 +++
 
-Three goals guide every design choice in Sophia. It should be safe. It should be light, which means fast without wasting your CPU. And it should be portable, so that it isn't tied to one operating system.
+Three goals guide every design choice in Sophia. It should be secure. It should be light, which means fast without wasting your CPU. And it should be portable, so that it isn't tied to one operating system.
 
 Any one of these is easy to claim. The work is in keeping all three at once.
 
-## Safe
+## Secure
 
 A desktop runs programs you trust and programs you don't. Sophia can give each client its own set of files. A client needs a grant to reach across that boundary. The window manager arranges windows without seeing their titles or their contents.
 
@@ -34,7 +35,7 @@ Measuring can also tell us to stop. We tried using the same buffers again for pa
 
 Window managers and shells talk to Sophia through files, using a protocol called 9P. Files are an old idea, and every system we care about understands messages sent over a socket. That gives us one set of rules, and native apps will use it too.
 
-Some jobs do need help from the operating system. Sharing memory safely is one. Knowing who is on the other end of a connection is another. Linux, FreeBSD and macOS each do these jobs in their own way, and sometimes the tool we want isn't there at all.
+Some jobs do need help from the operating system. Sharing memory with a program we don't trust is one. Knowing who is on the other end of a connection is another. Linux, FreeBSD and macOS each do these jobs in their own way, and sometimes the tool we want isn't there at all.
 
 We're moving the code that depends on each system into a small layer of its own. Everything above it should be the same everywhere. We are also starting to test on other systems while we build, because a port left for the end tends to become a rewrite.
 
@@ -46,7 +47,7 @@ These goals pull against one another. A shortcut that saves time can open a hole
 
 **Every system keeps the same promises, in its own way.** We don't write rules that only Linux can meet, and we don't make Linux slow to match another system. Each one may use its best method, as long as it passes the same tests.
 
-**A feature has to pass its tests.** Until we can show that the new way to share pictures is safe on a system, we leave that feature off there. The rest can still work. We would rather leave out a feature than pretend.
+**A feature has to pass its tests.** Until the new way to share pictures passes its security tests on a system, we leave that feature off there. The rest can still work. We would rather leave out a feature than pretend.
 
 **Speed is won inside those limits.** There is plenty to win.
 
